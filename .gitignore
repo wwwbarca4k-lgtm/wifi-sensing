@@ -1,0 +1,20 @@
+# Python Virtual Environment
+venv/
+__pycache__/
+
+# ESP-IDF Build Directories
+firmware/receiver/build/
+firmware/receiver/managed_components/
+firmware/transmitter/build/
+firmware/transmitter/managed_components/
+.cache/
+
+# Data Models (Optional: you might want to keep basic data but ignore huge DBs)
+# python_pipeline/models/
+# python_pipeline/data/
+
+# OS Files
+.DS_Store
+
+# Do not upload the zip we just made
+ESP32_WiFi_Sensing_Project.zip

@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Wi-Fi CSI Human Sensing | Live Visualizer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;600&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --primary: #00f5ff;
+      --secondary: #7b2fff;
+      --accent: #ff6b6b;
+      --green: #00ff88;
+      --warn: #ffcc00;
+      --bg: #050a15;
+      --surface: #0d1626;
+      --card: #111d35;
+      --border: rgba(0, 245, 255, 0.15);
+    }
+
+    body {
+      background: var(--bg);
+      color: #e0f0ff;
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Animated background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 60% 40% at 20% 50%, rgba(123, 47, 255, 0.08) 0%, transparent 70%),
+        radial-gradient(ellipse 50% 60% at 80% 30%, rgba(0, 245, 255, 0.06) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    header {
+      position: relative;
+      z-index: 10;
+      text-align: center;
+      padding: 2rem 1rem 1rem;
+      border-bottom: 1px solid var(--border);
+      background: rgba(5, 10, 21, 0.8);
+      backdrop-filter: blur(20px);
+    }
+
+    header h1 {
+      font-family: 'Orbitron', monospace;
+      font-size: clamp(1.2rem, 3vw, 2.2rem);
+      font-weight: 900;
+      background: linear-gradient(90deg, var(--primary), var(--secondary));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: 0.05em;
+    }
+
+    header p {
+      color: rgba(224, 240, 255, 0.5);
+      font-size: 0.85rem;
+      margin-top: 0.4rem;
+      font-weight: 300;
+    }
+
+    .live-dot {
+      display: inline-block;
+      width: 8px; height: 8px;
+      background: var(--green);
+      border-radius: 50%;
+      margin-right: 6px;
+      animation: pulse-dot 1.2s ease-in-out infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(0,255,136,0.4); }
+      50% { opacity: 0.6; box-shadow: 0 0 0 6px rgba(0,255,136,0); }
+    }
+
+    main {
+      position: relative;
+      z-index: 5;
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      grid-template-rows: auto auto;
+      gap: 1.5rem;
+      max-width: 1300px;
+      margin: 0 auto;
+      padding: 1.5rem;
+    }
+
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.5rem;
+      backdrop-filter: blur(10px);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--primary), transparent);
+      opacity: 0.5;
+    }
+
+    .card-title {
+      font-family: 'Orbitron', monospace;
+      font-size: 0.75rem;
+      letter-spacing: 0.15em;
+      color: var(--primary);
+      margin-bottom: 1rem;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    /* ── STICK FIGURE CANVAS ── */
+    #stick-figure-area {
+      grid-row: 1 / 3;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+    }
+
+    #figure-canvas {
+      width: 100%;
+      max-width: 380px;
+      height: 380px;
+      background: radial-gradient(ellipse at center, rgba(0,245,255,0.04) 0%, transparent 70%);
+      border-radius: 12px;
+    }
+
+    /* Status badge */
+    #status-badge {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.8rem;
+      padding: 0.8rem 1.5rem;
+      border-radius: 50px;
+      background: rgba(0,0,0,0.4);
+      border: 1px solid var(--primary);
+      font-family: 'Orbitron', monospace;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--primary);
+      min-width: 220px;
+      text-align: center;
+      transition: all 0.4s ease;
+      box-shadow: 0 0 20px rgba(0,245,255,0.1);
+    }
+
+    #confidence-bar-wrap {
+      width: 100%;
+      max-width: 380px;
+    }
+
+    .confidence-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: rgba(224,240,255,0.6);
+      margin-bottom: 6px;
+    }
+
+    #confidence-bar-bg {
+      background: rgba(255,255,255,0.06);
+      border-radius: 50px;
+      height: 10px;
+      overflow: hidden;
+    }
+
+    #confidence-bar {
+      height: 100%;
+      width: 0%;
+      border-radius: 50px;
+      background: linear-gradient(90deg, var(--secondary), var(--primary));
+      transition: width 0.8s cubic-bezier(0.25, 1, 0.5, 1);
+      box-shadow: 0 0 10px var(--primary);
+    }
+
+    /* ── BUTTON GRID ── */
+    #controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    .action-btn {
+      padding: 0.9rem 1rem;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(0,245,255,0.03);
+      color: #e0f0ff;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    .action-btn span.emoji { font-size: 1.6rem; }
+
+    .action-btn:hover {
+      border-color: var(--primary);
+      background: rgba(0,245,255,0.08);
+      box-shadow: 0 0 15px rgba(0,245,255,0.15);
+      transform: translateY(-2px);
+    }
+
+    .action-btn.active {
+      border-color: var(--primary);
+      background: rgba(0,245,255,0.12);
+      box-shadow: 0 0 20px rgba(0,245,255,0.2);
+    }
+
+    .btn-auto {
+      grid-column: 1 / -1;
+      padding: 0.75rem;
+      border-radius: 12px;
+      border: 1px solid var(--secondary);
+      background: rgba(123,47,255,0.08);
+      color: var(--secondary);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+
+    .btn-auto:hover {
+      background: rgba(123,47,255,0.15);
+      box-shadow: 0 0 15px rgba(123,47,255,0.2);
+      transform: translateY(-1px);
+    }
+
+    .btn-auto.running {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(255,107,107,0.08);
+    }
+
+    /* ── CSI WAVE CANVAS ── */
+    #csi-wave-canvas {
+      width: 100%;
+      height: 160px;
+    }
+
+    /* ── LOG ── */
+    #log-list {
+      list-style: none;
+      max-height: 120px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+
+    #log-list::-webkit-scrollbar { width: 4px; }
+    #log-list::-webkit-scrollbar-track { background: transparent; }
+    #log-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    #log-list li {
+      font-size: 0.78rem;
+      color: rgba(224,240,255,0.55);
+      padding: 0.3rem 0.5rem;
+      border-left: 2px solid var(--border);
+      font-family: 'Orbitron', monospace;
+      letter-spacing: 0.03em;
+      animation: fadeSlideIn 0.3s ease;
+    }
+
+    #log-list li.highlight { border-left-color: var(--primary); color: rgba(224,240,255,0.85); }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateX(-8px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📡 Wi-Fi CSI Gesture Recognition</h1>
+  <p><span class="live-dot"></span>Real-time human presence &amp; gesture sensing via Wi-Fi interference patterns</p>
+  <div id="ws-status-bar" style="margin-top:0.6rem;display:flex;align-items:center;justify-content:center;gap:0.5rem;font-size:0.78rem;font-family:'Orbitron',monospace;letter-spacing:0.08em;">
+    <span id="ws-dot" style="width:8px;height:8px;border-radius:50%;background:#ff4444;display:inline-block;transition:background 0.4s;"></span>
+    <span id="ws-label" style="color:rgba(224,240,255,0.5);">DEMO MODE — Connect boards &amp; run live_predictor.py for live data</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- STICK FIGURE -->
+  <div class="card" id="stick-figure-area">
+    <canvas id="figure-canvas"></canvas>
+    <div id="status-badge">— IDLE —</div>
+    <div id="confidence-bar-wrap">
+      <div class="confidence-label">
+        <span>AI Confidence</span>
+        <span id="conf-pct">0%</span>
+      </div>
+      <div id="confidence-bar-bg">
+        <div id="confidence-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="card">
+    <div class="card-title">⚙ Manual Control</div>
+    <div id="controls">
+      <button class="action-btn" id="btn-empty"    onclick="triggerAction('empty')">
+        <span class="emoji">🏠</span>Empty Room
+      </button>
+      <button class="action-btn" id="btn-sitting"  onclick="triggerAction('sitting')">
+        <span class="emoji">🪑</span>Sitting
+      </button>
+      <button class="action-btn" id="btn-walking"  onclick="triggerAction('walking')">
+        <span class="emoji">🚶</span>Walking
+      </button>
+      <button class="action-btn" id="btn-falling"  onclick="triggerAction('falling')">
+        <span class="emoji">⚠️</span>Falling
+      </button>
+      <button class="btn-auto" id="btn-auto" onclick="toggleAuto()">
+        ▶ Start Auto-Demo (Sequences through all gestures)
+      </button>
+    </div>
+  </div>
+
+  <!-- CSI WAVEFORM -->
+  <div class="card">
+    <div class="card-title">📶 Live CSI Subcarrier Amplitude</div>
+    <canvas id="csi-wave-canvas"></canvas>
+  </div>
+
+  <!-- LOG -->
+  <div class="card">
+    <div class="card-title">📋 Detection Log</div>
+    <ul id="log-list"></ul>
+  </div>
+
+</main>
+
+<script>
+  // ─────────────────── GLOBALS ───────────────────
+  const canvas  = document.getElementById('figure-canvas');
+  const ctx     = canvas.getContext('2d');
+  const waveC   = document.getElementById('csi-wave-canvas');
+  const waveCtx = waveC.getContext('2d');
+
+  let currentAction = 'empty';
+  let animFrame     = 0;
+  let autoTimer     = null;
+  const autoQueue   = ['empty','sitting','walking','falling'];
+  let autoIdx       = 0;
+
+  const ACTIONS = {
+    empty:   { label: 'EMPTY ROOM',  color: '#7b8fa0', emoji: '🏠', confidence: 97 },
+    sitting: { label: 'SITTING',     color: '#00f5ff', emoji: '🪑', confidence: 94 },
+    walking: { label: 'WALKING',     color: '#00ff88', emoji: '🚶', confidence: 91 },
+    falling: { label: 'FALL DETECTED!', color: '#ff6b6b', emoji: '⚠️', confidence: 98 },
+  };
+
+  // ─────────────────── CANVAS SIZE ───────────────────
+  function resizeCanvases() {
+    canvas.width  = canvas.clientWidth;
+    canvas.height = canvas.clientHeight;
+    waveC.width   = waveC.clientWidth;
+    waveC.height  = waveC.clientHeight;
+  }
+  resizeCanvases();
+  window.addEventListener('resize', resizeCanvases);
+
+  // ─────────────────── STICK FIGURE ───────────────────
+  function drawStickFigure(action, t) {
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const A = ACTIONS[action];
+    const col = A.color;
+    const glow = col;
+
+    ctx.shadowBlur = 18;
+    ctx.shadowColor = glow;
+    ctx.strokeStyle = col;
+    ctx.fillStyle   = col;
+    ctx.lineCap    = 'round';
+    ctx.lineJoin   = 'round';
+    ctx.lineWidth   = 4;
+
+    const cx = W / 2;
+
+    // Grid floor helper
+    drawGrid(W, H, col);
+
+    if (action === 'empty') {
+      drawEmptyRoom(cx, H, t);
+
+    } else if (action === 'sitting') {
+      drawSitting(cx, H, t, col);
+
+    } else if (action === 'walking') {
+      drawWalking(cx, H, t, col);
+
+    } else if (action === 'falling') {
+      drawFalling(cx, H, t, col);
+    }
+  }
+
+  function drawGrid(W, H, col) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(0,245,255,0.06)';
+    ctx.lineWidth = 1;
+    ctx.shadowBlur = 0;
+    const step = 40;
+    for (let x = 0; x < W; x += step) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += step) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawEmptyRoom(cx, H, t) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(123,143,160,0.3)';
+    ctx.lineWidth = 2;
+    ctx.shadowBlur = 5;
+    ctx.shadowColor = 'rgba(123,143,160,0.2)';
+    // Faint ghost outline
+    const ghostY = H * 0.35 + Math.sin(t * 0.015) * 4;
+    ctx.globalAlpha = 0.25 + 0.1 * Math.sin(t * 0.02);
+    drawHead(cx, ghostY - 50, 22);
+    ctx.restore();
+
+    // "NO PRESENCE" label
+    ctx.save();
+    ctx.font = '500 13px Inter';
+    ctx.fillStyle = 'rgba(123,143,160,0.5)';
+    ctx.textAlign = 'center';
+    ctx.fillText('NO HUMAN PRESENCE DETECTED', cx, H * 0.88);
+    ctx.restore();
+
+    // Ripple effect on "radar"
+    ctx.save();
+    for (let r = 1; r <= 4; r++) {
+      const phase = (t * 0.015 + r * 0.6) % (Math.PI * 2);
+      const radius = 30 + r * 35;
+      ctx.beginPath();
+      ctx.arc(cx, H / 2, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(123,143,160,${0.15 * (1 - r / 5) * Math.abs(Math.sin(phase))})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawSitting(cx, H, t, col) {
+    const baseY = H * 0.72;
+    const bob   = Math.sin(t * 0.04) * 2;
+
+    const headR  = 22;
+    const headY  = baseY - 140 + bob;
+    const neckY  = headY + headR;
+    const shoulderY = neckY + 14;
+    const hipY   = shoulderY + 55;
+    const kneeY  = hipY; // knees at same height (bent 90°)
+    const footY  = kneeY + 55;
+    const shoulderX = 32;
+    const hipX   = 22;
+
+    ctx.strokeStyle = col; ctx.fillStyle = col;
+
+    // Head
+    drawHead(cx, headY, headR);
+
+    // Torso
+    ctx.beginPath();
+    ctx.moveTo(cx, neckY);
+    ctx.lineTo(cx, hipY);
+    ctx.stroke();
+
+    // Shoulders
+    ctx.beginPath();
+    ctx.moveTo(cx - shoulderX, shoulderY);
+    ctx.lineTo(cx + shoulderX, shoulderY);
+    ctx.stroke();
+
+    // Arms relaxed on knees
+    ctx.beginPath();
+    ctx.moveTo(cx - shoulderX, shoulderY);
+    ctx.quadraticCurveTo(cx - shoulderX - 5, hipY - 10, cx - hipX - 10, hipY - 5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + shoulderX, shoulderY);
+    ctx.quadraticCurveTo(cx + shoulderX + 5, hipY - 10, cx + hipX + 10, hipY - 5);
+    ctx.stroke();
+
+    // Hips
+    ctx.beginPath();
+    ctx.moveTo(cx - hipX, hipY);
+    ctx.lineTo(cx + hipX, hipY);
+    ctx.stroke();
+
+    // Thighs going out horizontally
+    ctx.beginPath();
+    ctx.moveTo(cx - hipX, hipY);
+    ctx.lineTo(cx - hipX - 50, kneeY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + hipX, hipY);
+    ctx.lineTo(cx + hipX + 50, kneeY);
+    ctx.stroke();
+
+    // Shins going down
+    ctx.beginPath();
+    ctx.moveTo(cx - hipX - 50, kneeY);
+    ctx.lineTo(cx - hipX - 50, footY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + hipX + 50, kneeY);
+    ctx.lineTo(cx + hipX + 50, footY);
+    ctx.stroke();
+
+    // Chair seat line
+    ctx.save();
+    ctx.strokeStyle = col + '44';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - hipX - 65, hipY);
+    ctx.lineTo(cx + hipX + 65, hipY);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawWalking(cx, H, t, col) {
+    const baseY = H * 0.78;
+    const speed = t * 0.06;
+    const bob   = Math.abs(Math.sin(speed)) * -4;
+    const swing = Math.sin(speed) * 35;
+    const armSw = Math.sin(speed) * 28;
+
+    const headR = 22;
+    const headY = baseY - 155 + bob;
+    const neckY = headY + headR;
+    const shoulderY = neckY + 14;
+    const hipY  = shoulderY + 55;
+    const shoulderX = 28;
+
+    ctx.strokeStyle = col; ctx.fillStyle = col;
+
+    // Head
+    drawHead(cx, headY, headR);
+
+    // Torso lean
+    const leanTorso = Math.sin(speed) * 3;
+    ctx.save();
+    ctx.translate(cx, neckY); ctx.rotate(leanTorso * Math.PI / 180);
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, hipY - neckY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Shoulders
+    ctx.beginPath();
+    ctx.moveTo(cx - shoulderX, shoulderY);
+    ctx.lineTo(cx + shoulderX, shoulderY);
+    ctx.stroke();
+
+    // Arms (opposite swing to legs)
+    const elbowL = {x: cx - shoulderX - armSw * 0.3, y: shoulderY + 30};
+    const elbowR = {x: cx + shoulderX + armSw * 0.3, y: shoulderY + 30};
+    ctx.beginPath();
+    ctx.moveTo(cx - shoulderX, shoulderY);
+    ctx.lineTo(elbowL.x, elbowL.y);
+    ctx.lineTo(elbowL.x - armSw * 0.4, elbowL.y + 28);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + shoulderX, shoulderY);
+    ctx.lineTo(elbowR.x, elbowR.y);
+    ctx.lineTo(elbowR.x + armSw * 0.4, elbowR.y + 28);
+    ctx.stroke();
+
+    // Hips
+    ctx.beginPath();
+    ctx.moveTo(cx - 20, hipY); ctx.lineTo(cx + 20, hipY);
+    ctx.stroke();
+
+    // Legs with stride
+    const knee1Y   = hipY + 50;
+    const knee2Y   = hipY + 40;
+    const footAng  = Math.sin(speed + Math.PI) * 0.3;
+    const footAng2 = Math.sin(speed) * 0.3;
+
+    // Left leg
+    const lKneeX = cx - 20 - swing * 0.5;
+    const rKneeX = cx + 20 + swing * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - 20, hipY); ctx.lineTo(lKneeX, knee1Y); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(lKneeX, knee1Y);
+    ctx.lineTo(lKneeX + Math.sin(footAng) * 30, baseY);
+    ctx.stroke();
+    // Right leg
+    ctx.beginPath();
+    ctx.moveTo(cx + 20, hipY); ctx.lineTo(rKneeX, knee2Y); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(rKneeX, knee2Y);
+    ctx.lineTo(rKneeX + Math.sin(footAng2) * 30, baseY);
+    ctx.stroke();
+
+    // Shadow / ground
+    ctx.save();
+    ctx.fillStyle = col + '22';
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.ellipse(cx, baseY + 4, 30 + Math.abs(swing) * 0.3, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawFalling(cx, H, t, col) {
+    // Fall animation: upright → tilting → horizontal
+    const elapsed = t; // raw frame
+    const maxAngle = Math.PI / 2;
+    const angle = Math.min(maxAngle, elapsed * 0.025);
+
+    const pivot = { x: cx, y: H * 0.62 };
+    ctx.save();
+    ctx.translate(pivot.x, pivot.y);
+    ctx.rotate(angle);
+
+    ctx.strokeStyle = col; ctx.fillStyle = col;
+
+    // Figure upright relative to pivot
+    const headY = -120;
+    drawHead(0, headY, 22);
+
+    ctx.beginPath();
+    ctx.moveTo(0, headY + 22);
+    ctx.lineTo(0, headY + 95);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-28, headY + 36);
+    ctx.lineTo(28, headY + 36);
+    ctx.stroke();
+
+    const h = headY + 95;
+    // arms flailing
+    const flail = Math.sin(elapsed * 0.15) * 30;
+    ctx.beginPath();
+    ctx.moveTo(-28, headY + 36);
+    ctx.lineTo(-55, headY + 30 + flail);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(28, headY + 36);
+    ctx.lineTo(55, headY + 30 - flail);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-18, h); ctx.lineTo(-30, h + 55); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(18, h);  ctx.lineTo(30, h + 55); ctx.stroke();
+
+    ctx.restore();
+
+    // Impact flash
+    const impactAlpha = Math.max(0, 1 - (elapsed - 60) / 20);
+    if (angle >= maxAngle - 0.05 && impactAlpha > 0) {
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 107, 107, ${impactAlpha * 0.25})`;
+      ctx.shadowBlur = 0;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    }
+
+    // ALERT text when fully fallen
+    if (angle > 1.2) {
+      ctx.save();
+      ctx.font = `bold 16px Orbitron`;
+      ctx.fillStyle = col;
+      ctx.textAlign = 'center';
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 10;
+      const blink = Math.sin(elapsed * 0.12) > 0 ? 1 : 0.3;
+      ctx.globalAlpha = blink;
+      ctx.fillText('⚠ FALL DETECTED — ALERT SENT', canvas.width / 2, H * 0.92);
+      ctx.restore();
+    }
+  }
+
+  function drawHead(x, y, r) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    // Eyes
+    ctx.save();
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.arc(x - 6, y - 4, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 6, y - 4, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // ─────────────────── CSI WAVEFORM ───────────────────
+  function drawCSIWave(action, t) {
+    const W = waveC.width, H = waveC.height;
+    waveCtx.clearRect(0, 0, W, H);
+
+    const sub = 64;
+    const stepX = W / sub;
+    const col   = ACTIONS[action].color;
+
+    // Compose amplitudes based on action
+    const amps = [];
+    for (let i = 0; i < sub; i++) {
+      const base = 15 - 10 * Math.pow((i / sub * 2 - 1), 2);
+      let noise = (Math.random() - 0.5) * 3;
+      let extra = 0;
+      if (action === 'walking') {
+        extra = 8 * Math.sin(i * 0.2 + t * 0.06) * Math.sin(t * 0.04);
+      } else if (action === 'sitting') {
+        extra = (i < 32) ? (Math.random() - 0.5) * 6 : 0;
+      } else if (action === 'falling') {
+        extra = (Math.random() - 0.5) * 20;
+      }
+      amps.push(base + noise + extra);
+    }
+
+    const mid = H / 2;
+    const scale = (H / 2 - 14) / 25;
+
+    // Gradient
+    const grad = waveCtx.createLinearGradient(0, 0, W, 0);
+    grad.addColorStop(0, col + '88');
+    grad.addColorStop(0.5, col);
+    grad.addColorStop(1, col + '88');
+
+    waveCtx.save();
+    waveCtx.shadowBlur = 10;
+    waveCtx.shadowColor = col;
+    waveCtx.strokeStyle = grad;
+    waveCtx.lineWidth = 2.5;
+    waveCtx.beginPath();
+    for (let i = 0; i < sub; i++) {
+      const x = i * stepX + stepX / 2;
+      const y = mid - amps[i] * scale;
+      i === 0 ? waveCtx.moveTo(x, y) : waveCtx.lineTo(x, y);
+    }
+    waveCtx.stroke();
+
+    // Fill under
+    waveCtx.strokeStyle = 'none';
+    waveCtx.lineTo(W, mid); waveCtx.lineTo(0, mid);
+    const fillGrad = waveCtx.createLinearGradient(0, 0, 0, H);
+    fillGrad.addColorStop(0, col + '22');
+    fillGrad.addColorStop(1, 'transparent');
+    waveCtx.fillStyle = fillGrad;
+    waveCtx.fill();
+    waveCtx.restore();
+
+    // Subcarrier marks
+    waveCtx.save();
+    waveCtx.fillStyle = 'rgba(224,240,255,0.3)';
+    waveCtx.font = '8px Inter';
+    waveCtx.textAlign = 'center';
+    [0, 16, 32, 48, 63].forEach(i => {
+      const x = i * stepX + stepX / 2;
+      waveCtx.fillText(`SC${i}`, x, H - 4);
+    });
+    waveCtx.restore();
+  }
+
+  // ─────────────────── UI ───────────────────
+  function triggerAction(action) {
+    currentAction = action;
+    animFrame     = 0;
+    updateBadge(action);
+    updateButtons(action);
+    log(action);
+  }
+
+  function updateBadge(action) {
+    const A   = ACTIONS[action];
+    const el  = document.getElementById('status-badge');
+    el.textContent = A.emoji + '  ' + A.label;
+    el.style.color       = A.color;
+    el.style.borderColor = A.color;
+    el.style.boxShadow   = `0 0 20px ${A.color}33`;
+
+    const pct = A.confidence;
+    document.getElementById('confidence-bar').style.width = pct + '%';
+    document.getElementById('conf-pct').textContent = pct + '%';
+  }
+
+  function updateButtons(active) {
+    document.querySelectorAll('.action-btn').forEach(btn => btn.classList.remove('active'));
+    const el = document.getElementById('btn-' + active);
+    if (el) el.classList.add('active');
+  }
+
+  function log(action) {
+    const A    = ACTIONS[action];
+    const list = document.getElementById('log-list');
+    const li   = document.createElement('li');
+    const now  = new Date().toLocaleTimeString();
+    li.textContent = `[${now}]  DETECTED: ${A.label}  (${A.confidence}%)`;
+    li.className = 'highlight';
+    list.insertBefore(li, list.firstChild);
+    while (list.children.length > 8) list.removeChild(list.lastChild);
+  }
+
+  function toggleAuto() {
+    const btn = document.getElementById('btn-auto');
+    if (autoTimer) {
+      clearInterval(autoTimer);
+      autoTimer = null;
+      btn.textContent = '▶ Start Auto-Demo (Sequences through all gestures)';
+      btn.classList.remove('running');
+    } else {
+      btn.textContent = '⏹ Stop Auto-Demo';
+      btn.classList.add('running');
+      autoIdx = 0;
+      triggerAction(autoQueue[autoIdx]);
+      autoTimer = setInterval(() => {
+        autoIdx = (autoIdx + 1) % autoQueue.length;
+        triggerAction(autoQueue[autoIdx]);
+        animFrame = 0;
+      }, 3500);
+    }
+  }
+
+  // ─────────────────── ANIMATION LOOP ───────────────────
+  function loop() {
+    drawStickFigure(currentAction, animFrame);
+    drawCSIWave(currentAction, animFrame);
+    animFrame++;
+    requestAnimationFrame(loop);
+  }
+
+  // ─────────────────── WEBSOCKET LIVE MODE ───────────────────
+  // Connects to live_predictor.py when ESP32 boards are running.
+  // Falls back to demo mode seamlessly if not connected.
+  let wsConnected = false;
+  let wsReconnectTimer = null;
+
+  function connectWebSocket() {
+    const ws = new WebSocket('ws://localhost:8765');
+
+    ws.onopen = () => {
+      wsConnected = true;
+      document.getElementById('ws-dot').style.background = '#00ff88';
+      document.getElementById('ws-label').style.color = '#00ff88';
+      document.getElementById('ws-label').textContent = '🔴 LIVE MODE — Real ESP32 CSI data streaming';
+      // Stop any running auto-demo when live data arrives
+      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+      const btn = document.getElementById('btn-auto');
+      btn.textContent = '▶ Start Auto-Demo (Sequences through all gestures)';
+      btn.classList.remove('running');
+      console.log('✅ WebSocket connected to live_predictor.py');
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        // data = { action: "walking", confidence: 94.3 }
+        const action = data.action;
+        const conf   = Math.round(data.confidence);
+
+        if (action && ACTIONS[action]) {
+          currentAction = action;
+          animFrame = 0;
+
+          // Update badge with real confidence value
+          const A  = ACTIONS[action];
+          const el = document.getElementById('status-badge');
+          el.textContent       = A.emoji + '  ' + A.label;
+          el.style.color       = A.color;
+          el.style.borderColor = A.color;
+          el.style.boxShadow   = `0 0 20px ${A.color}33`;
+          document.getElementById('confidence-bar').style.width = conf + '%';
+          document.getElementById('conf-pct').textContent = conf + '%';
+
+          updateButtons(action);
+        }
+      } catch(e) {
+        console.warn('Bad WS message:', event.data);
+      }
+    };
+
+    ws.onerror = () => {};
+
+    ws.onclose = () => {
+      wsConnected = false;
+      document.getElementById('ws-dot').style.background = '#ff4444';
+      document.getElementById('ws-label').style.color = 'rgba(224,240,255,0.5)';
+      document.getElementById('ws-label').textContent = 'DEMO MODE — Connect boards & run live_predictor.py for live data';
+      console.log('WebSocket disconnected. Retrying in 3s...');
+      // Auto-retry every 3 seconds
+      wsReconnectTimer = setTimeout(connectWebSocket, 3000);
+    };
+  }
+
+  // Try to connect immediately (silently fails in demo mode)
+  connectWebSocket();
+
+  // Initial state
+  updateBadge('empty');
+  updateButtons('empty');
+  log('empty');
+  loop();
+</script>
+</body>
+</html>
